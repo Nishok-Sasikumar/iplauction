@@ -8,12 +8,19 @@ class AuctionEngine {
     this.intervals = {}; // Store intervals for each room timer
   }
 
-  async createRoom(roomId, host, teams) {
+  async createRoom(roomId, host, teamName) {
     const players = await Player.find({ set: 'Set 1' }); // Initial set
     const room = new Room({
       roomId,
       host,
-      teams,
+      users: [{
+        userId: host + '-' + Math.random().toString(36).substring(7), // Unique host ID
+        username: host,
+        teamName: teamName,
+        budget: 100.0,
+        players: []
+      }],
+      teams: [teamName],
       auctionState: {
         remainingPlayers: players.map(p => p._id),
         status: 'LOBBY',
@@ -25,6 +32,34 @@ class AuctionEngine {
     });
     await room.save();
     return room;
+  }
+
+  async joinRoom(roomId, userId, username, teamName) {
+    const room = await Room.findOne({ roomId });
+    if (!room) return null;
+
+    // Check if user already in room
+    const userExists = room.users.find(u => u.userId === userId || u.username === username);
+    if (!userExists) {
+      room.users.push({
+        userId,
+        username,
+        teamName,
+        budget: 100.0,
+        players: []
+      });
+      room.teams.push(teamName);
+      await room.save();
+    }
+
+    const populatedRoom = await Room.findOne({ roomId })
+      .populate('auctionState.currentPlayer')
+      .populate('users.players');
+    
+    // Notify others in room
+    this.io.to(roomId).emit('TEAM_UPDATE', populatedRoom.users);
+    
+    return populatedRoom;
   }
 
   async startAuction(roomId) {

@@ -26,6 +26,10 @@ const AuctionBoard = ({ roomId, userId }: { roomId: string, userId: string }) =>
       setAuctionState(data);
     });
 
+    socket.on('ROOM_JOINED', (data) => {
+      setAuctionState(data);
+    });
+
     socket.on('PLAYER_UPDATE', (data) => {
       setPlayer(data.currentPlayer);
       setAuctionState({ status: data.status });

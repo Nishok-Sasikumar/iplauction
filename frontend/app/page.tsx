@@ -10,9 +10,10 @@ export default function Home() {
   const [roomId, setRoomId] = useState('');
   const [username, setUsername] = useState('');
   const [teamName, setTeamName] = useState('');
-  const { setRoom } = useAuctionStore();
+  const [isJoinMode, setIsJoinMode] = useState(false);
+  const { setRoom, setAuctionState } = useAuctionStore();
 
-  const handleCreateRoom = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomId || !username || !teamName) return;
 
@@ -20,15 +21,28 @@ export default function Home() {
     setRoom(roomId, userId, username);
     
     socket.connect();
-    socket.emit('CREATE_ROOM', { 
-      roomId, 
-      host: username, 
-      teams: [teamName] 
-    });
 
-    // In a real app, we'd wait for ROOM_CREATED event
-    // but for now let's just navigate
-    router.push(`/auction/${roomId}`);
+    if (isJoinMode) {
+      socket.emit('JOIN_ROOM', { roomId, userId, username, teamName });
+      socket.once('ROOM_JOINED', (room) => {
+        setAuctionState(room);
+        router.push(`/auction/${roomId}`);
+      });
+      socket.once('ERROR_EVENT', (err) => {
+        alert(err.message);
+      });
+    } else {
+      socket.emit('CREATE_ROOM', { roomId, host: username, teamName });
+      socket.once('ROOM_CREATED', (room) => {
+        // Find the host user in the returned room object to set the correct userId
+        const hostUser = room.users.find((u: any) => u.username === username);
+        if (hostUser) {
+          setRoom(roomId, hostUser.userId, username);
+        }
+        setAuctionState(room);
+        router.push(`/auction/${roomId}`);
+      });
+    }
   };
 
   return (
@@ -39,10 +53,10 @@ export default function Home() {
              <span className="text-5xl font-black text-white">IPL</span>
           </div>
           <h1 className="text-4xl font-black text-gray-800 tracking-tight text-center">Mock Auction</h1>
-          <p className="text-gray-500 font-medium mt-2">Build your dream team in real-time</p>
+          <p className="text-gray-500 font-medium mt-2">{isJoinMode ? 'Join a room to bid' : 'Build your dream team in real-time'}</p>
         </div>
 
-        <form onSubmit={handleCreateRoom} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
             <label className="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">Room ID</label>
             <input
@@ -83,17 +97,19 @@ export default function Home() {
             type="submit"
             className="w-full py-5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-black text-xl rounded-2xl shadow-xl shadow-blue-500/30 hover:shadow-blue-500/50 hover:-translate-y-1 transition-all active:scale-95 uppercase tracking-widest"
           >
-            Create Auction Room
+            {isJoinMode ? 'Join Auction' : 'Create Auction Room'}
           </button>
         </form>
 
         <div className="mt-8 pt-8 border-t border-gray-100 flex flex-col items-center gap-4">
-           <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Or join existing room</p>
+           <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+             {isJoinMode ? 'Want to host an auction?' : 'Or join existing room'}
+           </p>
            <button 
              className="text-blue-600 font-black text-sm uppercase tracking-widest hover:text-blue-700 transition-colors"
-             onClick={() => {/* logic to switch to join form */}}
+             onClick={() => setIsJoinMode(!isJoinMode)}
            >
-             Join Room via ID
+             {isJoinMode ? 'Create a Room' : 'Join Room via ID'}
            </button>
         </div>
       </div>

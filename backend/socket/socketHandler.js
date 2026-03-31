@@ -7,17 +7,21 @@ const setupSocketHandlers = (io, redisClient) => {
     console.log('User connected:', socket.id);
 
     socket.on('CREATE_ROOM', async (data) => {
-      const { roomId, host, teams } = data;
-      const room = await engine.createRoom(roomId, host, teams);
+      const { roomId, host, teamName } = data;
+      const room = await engine.createRoom(roomId, host, teamName);
       socket.join(roomId);
       socket.emit('ROOM_CREATED', room);
     });
 
     socket.on('JOIN_ROOM', async (data) => {
       const { roomId, userId, username, teamName } = data;
-      socket.join(roomId);
-      // Logic to add user to room model
-      // Then emit room state
+      const room = await engine.joinRoom(roomId, userId, username, teamName);
+      if (room) {
+        socket.join(roomId);
+        socket.emit('ROOM_JOINED', room);
+      } else {
+        socket.emit('ERROR_EVENT', { message: 'Room not found' });
+      }
     });
 
     socket.on('START_AUCTION', async (data) => {
